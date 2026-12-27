@@ -172,7 +172,9 @@ h1,h2,p{margin:0}
 .take .btn.ghost{background:transparent;color:#fff}
 .take small{letter-spacing:.14em;font:700 13px var(--display)}
 .toast{position:fixed;left:16px;right:16px;top:12px;margin:0 auto;max-width:480px;background:var(--clear);color:#06251a;font-weight:600;padding:12px 14px;border-radius:8px;z-index:9;display:none}
-.toast.show{display:block}
+.toast.show{display:flex;gap:12px;align-items:center}
+.toast span{flex:1;min-width:0}
+.toast .btn{border-color:#06251a;color:#06251a;font-weight:600;flex:none}
 </style>
 <div class="take" id="take" role="alertdialog" aria-labelledby="takeH">
   <div>
@@ -185,7 +187,7 @@ h1,h2,p{margin:0}
     <button class="btn ghost" id="takeMute" type="button">Silence the siren</button>
   </div>
 </div>
-<div class="toast" id="toast" role="status"></div>
+<div class="toast" id="toast" role="status"><span id="toastTxt"></span><button class="btn" id="toastMute" type="button">Silence</button></div>
 
 <script src="data.js"></script>
 <script>
@@ -354,7 +356,8 @@ function log(cls,tag,text){
   while(ul.children.length>120)ul.lastChild.remove();
 }
 let toastT=0;
-function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),6000);}
+function toast(t){const e=$('toast');$('toastTxt').textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),9000);}
+$('toastMute').addEventListener('click',()=>{stopSiren();clearTimeout(toastT);$('toast').classList.remove('show');});
 function takeover(r,kinds){$('takeWhere').textContent=r.n;$('takeWhat').textContent=kinds+' heading for your area.';$('take').classList.add('show');$('takeOk').focus();wail();}
 $('takeOk').addEventListener('click',()=>$('take').classList.remove('show'));
 $('takeMute').addEventListener('click',stopSiren);
@@ -378,7 +381,7 @@ function start(){
   lastTs=0;raf=requestAnimationFrame(frame);paint();
 }
 function stop(){
-  cancelAnimationFrame(raf);stopSiren();gThr.textContent='';$('take').classList.remove('show');
+  cancelAnimationFrame(raf);stopSiren();gThr.textContent='';$('take').classList.remove('show');$('toast').classList.remove('show');
   run=null;$('goBtn').textContent='Start simulation';$('goBtn').classList.remove('stop');$('clock').textContent='--:--';paint();
 }
 function finish(){
