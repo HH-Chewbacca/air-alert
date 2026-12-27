@@ -176,6 +176,7 @@ h1,h2,p{margin:0}
 .toast span{flex:1;min-width:0}
 .toast .btn{border-color:#06251a;color:#06251a;font-weight:600;flex:none}
 </style>
+<p class="note" id="ver" style="padding:0 16px 24px;max-width:1040px;margin:-24px auto 0">Version 4</p>
 <div class="take" id="take" role="alertdialog" aria-labelledby="takeH">
   <div>
     <small>SIMULATION</small>
@@ -329,18 +330,24 @@ $('locBtn').addEventListener('click',()=>{
 let AC=null,sir=null;
 function ac(){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();}catch(e){AC=null;}return AC;}
 function stopSiren(){if(sir){try{const t=AC.currentTime;sir.g.gain.cancelScheduledValues(t);sir.g.gain.setTargetAtTime(0,t,.08);sir.o.forEach(o=>o.stop(t+.5));}catch(e){}sir=null;}}
-function tone(sec,ramp){
+// Modelled on the British wartime siren: one rotor with 10 and 12 ports, giving two notes a minor third apart
+// (475 Hz and 570 Hz at full speed). The motor is pulsed for the alert, so the pitch climbs quickly under power
+// and sags slowly as it coasts. The all clear holds full speed. Both end with the rotor winding down.
+function tone(sec,ev){
   stopSiren();if(!S.sound)return;const a=ac();if(!a)return;
   try{
-    const t=a.currentTime,g=a.createGain(),f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=1500;
-    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.22,t+.4);g.gain.setValueAtTime(.22,t+sec-.8);g.gain.linearRampToValueAtTime(0,t+sec);
-    const o=[1,1.006].map(m=>{const x=a.createOscillator();x.type='sawtooth';ramp(x.frequency,t,m);x.connect(f);x.start(t);x.stop(t+sec+.1);return x;});
+    const t=a.currentTime,g=a.createGain(),f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=2000;
+    g.gain.setValueAtTime(0,t);ev.forEach(e=>g.gain.setTargetAtTime(.03+.2*e[1],t+e[0],e[2]));
+    const o=[];
+    [475,570].forEach(base=>[['triangle',1],['sawtooth',.22]].forEach(w=>{
+      const x=a.createOscillator(),m=a.createGain();x.type=w[0];m.gain.value=w[1];
+      x.frequency.setValueAtTime(base*.2,t);ev.forEach(e=>x.frequency.setTargetAtTime(base*e[1],t+e[0],e[2]));
+      x.connect(m);m.connect(f);x.start(t);x.stop(t+sec);o.push(x);}));
     f.connect(g);g.connect(a.destination);sir={g,o};
   }catch(e){}
 }
-// Alert: rising and falling wail, one swing every 4 seconds. All clear: one steady note.
-const wail=()=>tone(32,(fr,t,m)=>{fr.setValueAtTime(300*m,t);for(let i=0;i<8;i++){fr.linearRampToValueAtTime(760*m,t+i*4+1.8);fr.linearRampToValueAtTime(300*m,t+i*4+4);}});
-const steady=()=>tone(8,(fr,t,m)=>{fr.setValueAtTime(540*m,t);});
+function wail(){const ev=[];for(let i=0;i<6;i++){ev.push([i*6,1,.65],[i*6+2.6,.3,4.2]);}ev.push([36,.04,1.6]);tone(42,ev);}
+const steady=()=>tone(15,[[0,1,.45],[10,.04,1.6]]);
 function soundUI(){
   const b=$('soundBtn');b.setAttribute('aria-pressed',S.sound);b.setAttribute('aria-label',S.sound?'Sound is on. Turn sound off':'Sound is off. Turn sound on');
   b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/>'+(S.sound?'<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>':'<path d="M16 9l6 6M22 9l-6 6"/>')+'</svg>';
