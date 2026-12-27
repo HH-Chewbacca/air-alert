@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Air Alert UK simulator</title>
+<meta name="claude:search" content="A simulated air raid alert app for the United Kingdom, modelled on how Ukraine's air alert apps work. Pick your area on a map of 37 UK areas or use your location, then play a simulated raid of drones, cruise missiles or a ballistic launch and watch areas go under alert and get the all clear, with a siren, a full-screen warning and an event log. Dark map-room look in navy, red, amber and green. Simulation only, not a real warning service.">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0d1826">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Air Alert UK">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a night map room. Status first, map second, raid controls and log after. One dark theme by choice. */
+:root{--sea:#0d1826;--panel:#152234;--land:#26384f;--line:#3d5372;--ink:#e9eef5;--mute:#93a4ba;--alert:#e4392d;--warn:#f0a81c;--clear:#35b37e;
+--display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--body:"Barlow","Helvetica Neue",Arial,sans-serif;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--sea);color:var(--ink);font:400 16px/1.45 var(--body)}
+button,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--warn);outline-offset:2px}
+h1,h2,p{margin:0}
+.wrap{max-width:1040px;margin:0 auto;padding:12px 16px 40px;display:grid;gap:14px}
+.eyebrow{font:600 13px/1 var(--display);letter-spacing:.12em;text-transform:uppercase;color:var(--mute)}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px}
+.btn{background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px 14px;min-height:42px}
+.btn:hover{border-color:var(--mute)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.top h1{font:700 26px/1 var(--display);letter-spacing:.02em;text-transform:uppercase;margin-right:auto}
+.sim{font:700 13px/1 var(--display);letter-spacing:.14em;color:#1a1300;background:var(--warn);padding:5px 8px;border-radius:4px}
+.note{color:var(--mute);font-size:14px}
+</style>
+<header class="top">
+  <h1>Air Alert UK</h1>
+  <span class="sim">SIMULATION</span>
+  <button class="btn" id="soundBtn" type="button" aria-pressed="true">Sound on</button>
+</header>
+<p class="note">Every alert here is simulated. This page is not connected to any real warning service.</p>
+
+<style>
+.grid{display:grid;gap:14px}
+@media (min-width:860px){.grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:start}.colA{position:sticky;top:12px}}
+.col{display:grid;gap:14px;min-width:0}
+.status{border-left:6px solid var(--clear);display:grid;gap:8px}
+.status.alert{border-color:var(--alert);background:#3a1518}
+.status.idle{border-left-color:var(--line)}
+.state{font:700 40px/1 var(--display);letter-spacing:.01em;text-transform:uppercase;color:var(--clear)}
+.status.alert .state{color:#ff6a5e}
+.status.idle .state{color:var(--ink)}
+.sub{color:var(--ink);min-height:1.45em}
+.area{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.area select{flex:1 1 200px;min-width:0;background:var(--sea);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:42px}
+.locmsg{color:var(--mute);font-size:14px}
+</style>
+<div class="grid">
+<div class="col colA">
+<section class="panel status idle" id="status" aria-live="polite">
+  <div class="eyebrow">Your area</div>
+  <div class="area">
+    <label class="eyebrow" for="areaSel" style="position:absolute;left:-9999px">Choose your area</label>
+    <select id="areaSel"></select>
+    <button class="btn" id="locBtn" type="button">Use my location</button>
+  </div>
+  <div class="locmsg" id="locMsg">Pick your area from the list, tap it on the map, or use your location.</div>
+  <div class="state" id="state">No alert</div>
+  <div class="sub" id="sub">No simulation running. Choose a raid and press Start.</div>
+</section>
+
+<style>
+.mapbox{padding:6px;position:relative}
+.mapbox svg{display:block;width:100%;height:auto;max-height:78vh}
+.reg{fill:var(--land);stroke:var(--sea);stroke-width:1;cursor:pointer;transition:fill .4s}
+.reg:hover{fill:#32486a}
+.reg.on{fill:var(--alert)}
+.reg.mine{stroke:var(--ink);stroke-width:2.4}
+.grat{stroke:#1b2a40;stroke-width:1}
+.gratt{fill:#40587a;font:500 9px var(--body)}
+.trail{fill:none;stroke:var(--warn);stroke-width:1.6;stroke-dasharray:4 4;opacity:.75}
+.mark{fill:var(--warn);stroke:#1a1300;stroke-width:1}
+.pulse{fill:none;stroke:var(--warn);stroke-width:1.5;animation:pulse 1.4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+@keyframes pulse{from{transform:scale(.4);opacity:.9}to{transform:scale(1.6);opacity:0}}
+.hit{stroke:var(--ink);stroke-width:2.4;fill:none}
+.me{fill:#6fd0ff;stroke:var(--sea);stroke-width:2}
+.legend{display:flex;gap:14px;flex-wrap:wrap;padding:6px 8px 4px;font-size:13px;color:var(--mute)}
+.legend i{display:inline-block;width:11px;height:11px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.count{position:absolute;top:12px;left:14px;font:700 15px/1.2 var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.count b{color:var(--ink);font-size:22px}
+</style>
+<section class="panel mapbox">
+  <div class="count"><b id="cnt">0</b> of 37 areas<br>under alert</div>
+  <svg id="map" viewBox="0 0 484 741" role="img" aria-label="Map of UK areas. Areas under alert are red."></svg>
+  <div class="legend">
+    <span><i style="background:var(--alert)"></i>Under alert</span>
+    <span><i style="background:var(--land)"></i>No alert</span>
+    <span><i style="background:var(--warn)"></i>Simulated threat</span>
+    <span><i style="border:2px solid var(--ink)"></i>Your area</span>
+  </div>
+</section>
+</div>
+
+<style>
+.raids{display:grid;gap:8px}
+.raid{text-align:left;background:var(--sea);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:grid;gap:2px}
+.raid b{font:600 19px/1.15 var(--display);letter-spacing:.02em}
+.raid span{color:var(--mute);font-size:14px}
+.raid[aria-pressed="true"]{border-color:var(--warn);box-shadow:inset 4px 0 0 var(--warn)}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.go{background:var(--ink);color:#0d1826;border-color:var(--ink);font-weight:600;flex:1 1 150px}
+.go.stop{background:transparent;color:var(--ink);border-color:var(--alert)}
+.clock{margin-left:auto;font:700 26px/1 var(--display);font-variant-numeric:tabular-nums}
+.clock small{display:block;font:600 11px/1.3 var(--display);letter-spacing:.12em;color:var(--mute);text-transform:uppercase;text-align:right}
+</style>
+<div class="col">
+<section class="panel">
+  <div class="eyebrow" style="margin-bottom:10px">Simulated raids</div>
+  <div class="raids" id="raids"></div>
+  <div class="ctl">
+    <button class="btn go" id="goBtn" type="button">Start simulation</button>
+    <button class="btn" id="fastBtn" type="button" aria-pressed="false">Fast forward</button>
+    <div class="clock"><small>Simulated time</small><span id="clock">--:--</span></div>
+  </div>
+</section>
+
+<style>
+.log{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:0;max-height:420px;overflow-y:auto}
+.log li{display:grid;grid-template-columns:48px 78px minmax(0,1fr);gap:8px;padding:7px 0;border-top:1px solid #22334b;font-size:15px;align-items:baseline}
+.log time{color:var(--mute);font-variant-numeric:tabular-nums}
+.tag{font:700 12px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;padding:4px 6px;border-radius:4px;text-align:center}
+.tag.a{background:var(--alert);color:#fff}.tag.c{background:var(--clear);color:#06251a}.tag.t{background:var(--warn);color:#1a1300}.tag.i{border:1px solid var(--line);color:var(--mute)}
+.log .empty{display:block;color:var(--mute);border:0}
+</style>
+<section class="panel">
+  <div class="eyebrow">Event log</div>
+  <ul class="log" id="log"><li class="empty">Alerts, all clears and detections appear here once a simulation is running.</li></ul>
+</section>
+
+<style>
+.how{display:grid;gap:8px;color:var(--mute);font-size:15px}
+.how b{color:var(--ink);font-weight:600}
+</style>
+<section class="panel how">
+  <div class="eyebrow">How it works</div>
+  <p><b>Alert.</b> When a threat is heading for an area, that area turns red, a wailing siren sounds and your phone shows a full-screen warning if it is your area.</p>
+  <p><b>All clear.</b> Six simulated minutes after the last threat has gone, the area returns to normal and a steady tone sounds.</p>
+  <p><b>Nationwide alert.</b> A ballistic launch puts every area under alert at once, because nobody can tell where it will come down in time.</p>
+</section>
+</div>
+</div>
+</div>
+
+<style>
+.take{position:fixed;inset:0;background:#b3261c;color:#fff;display:none;place-items:center;padding:24px;z-index:10;text-align:center}
+.take.show{display:grid;animation:flash 1s steps(2) 4}
+@keyframes flash{50%{background:#7d1711}}
+.take div{display:grid;gap:14px;max-width:420px}
+.take h2{font:700 56px/.95 var(--display);text-transform:uppercase}
+.take .where{font:600 26px/1.1 var(--display)}
+.take .btn{border-color:#fff;background:#fff;color:#7d1711;font-weight:600}
+.take .btn.ghost{background:transparent;color:#fff}
+.take small{letter-spacing:.14em;font:700 13px var(--display)}
+.toast{position:fixed;left:16px;right:16px;top:12px;margin:0 auto;max-width:480px;background:var(--clear);color:#06251a;font-weight:600;padding:12px 14px;border-radius:8px;z-index:9;display:none}
+.toast.show{display:block}
+</style>
+<div class="take" id="take" role="alertdialog" aria-labelledby="takeH">
+  <div>
+    <small>SIMULATION</small>
+    <h2 id="takeH">Air raid alert</h2>
+    <p class="where" id="takeWhere"></p>
+    <p id="takeWhat"></p>
+    <p>Go to shelter now. Stay there until the all clear.</p>
+    <button class="btn" id="takeOk" type="button">Show the map</button>
+    <button class="btn ghost" id="takeMute" type="button">Silence the siren</button>
+  </div>
+</div>
+<div class="toast" id="toast" role="status"></div>
+
+<script src="data.js"></script>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const NS='http://www.w3.org/2000/svg';
+const el=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;};
+const KM=1.711;                                   // km per map unit
+const proj=(lo,la)=>[(lo+9.2)*37.7457,(61-la)*65];
+const HOLD=6;                                     // simulated minutes before the all clear
+
+const KIND={
+  drone:{one:'Drones',v:3.1,lead:12,buf:14,shape:'M8 0L-6 5L-3 0L-6 -5Z'},
+  cruise:{one:'Cruise missiles',v:13.3,lead:8,buf:20,shape:'M10 0L-7 3.5L-7 -3.5Z'},
+  ball:{one:'Ballistic missile',v:95,lead:20,buf:30,shape:'M9 0L0 5L-9 0L0 -5Z'}
+};
+const SCN=[
+ {id:'drones',name:'Drone wave from the North Sea',start:'22:40',blurb:'Four slow groups cross the east coast. Alerts creep inland ahead of them.',
+  threats:[{k:'drone',t0:0,from:'the North Sea',w:[[3.4,52.9],[1.3,52.7],[-0.3,52.6],[-1.5,52.5]]},
+           {k:'drone',t0:6,from:'the North Sea',w:[[3.4,53.6],[0.2,53.5],[-1.0,53.6],[-1.6,53.8]]},
+           {k:'drone',t0:14,from:'the Thames Estuary approaches',w:[[3.2,51.6],[1.2,51.4],[0.4,51.45],[-0.1,51.5]]},
+           {k:'drone',t0:25,from:'the North Sea',w:[[3.4,52.3],[1.5,52.1],[0.6,51.8],[-0.2,51.9]]}],nat:[]},
+ {id:'cruise',name:'Cruise missiles from the north',start:'04:15',blurb:'Fast, low missiles come down through Scotland and the north-east. Alerts are short and sudden.',
+  threats:[{k:'cruise',t0:0,from:'the Norwegian Sea',w:[[-3.5,61.0],[-4.2,58.3],[-4.3,56.6],[-4.6,56.0]]},
+           {k:'cruise',t0:2,from:'the Norwegian Sea',w:[[-1.0,61.0],[-2.2,58.0],[-2.9,56.6],[-3.3,56.0]]},
+           {k:'cruise',t0:5,from:'the northern North Sea',w:[[1.5,60.5],[-0.5,57.0],[-1.3,55.2],[-1.5,54.9]]},
+           {k:'cruise',t0:9,from:'the northern North Sea',w:[[2.5,60.0],[0.8,56.0],[-0.2,54.0],[-0.6,53.5]]},
+           {k:'cruise',t0:12,from:'the Atlantic',w:[[-9.0,58.5],[-7.5,56.5],[-6.3,55.0],[-5.9,54.6]]}],nat:[]},
+ {id:'ball',name:'Ballistic launch, nationwide alert',start:'13:05',blurb:'Two launches are detected. Every area goes under alert at once, then clears together.',
+  threats:[{k:'ball',t0:4,from:'the north-east',w:[[3.6,60.6],[-1.2,53.2]]},
+           {k:'ball',t0:34,from:'the north-east',w:[[3.6,58.8],[-2.4,51.6]]}],nat:[{t0:0,t1:13},{t0:30,t1:43}]},
+ {id:'night',name:'Combined overnight raid',start:'01:30',blurb:'Drones over the south-east, then cruise missiles from the west, then a ballistic launch.',
+  threats:[{k:'drone',t0:0,from:'the Channel',w:[[3.4,51.2],[1.3,51.2],[0.5,51.3],[-0.3,51.4]]},
+           {k:'drone',t0:5,from:'the Channel',w:[[2.5,50.3],[0.3,50.6],[-1.1,50.9],[-1.4,51.2]]},
+           {k:'drone',t0:10,from:'the North Sea',w:[[3.5,52.0],[1.2,52.0],[-0.2,52.2],[-1.2,52.4]]},
+           {k:'cruise',t0:45,from:'the Atlantic',w:[[-9.2,50.0],[-5.5,50.6],[-3.5,51.2],[-2.6,51.45]]},
+           {k:'cruise',t0:48,from:'the Atlantic',w:[[-9.2,52.3],[-5.5,52.6],[-3.6,53.0],[-2.9,53.4]]},
+           {k:'cruise',t0:50,from:'the Atlantic',w:[[-9.2,56.3],[-7.8,55.4],[-6.5,54.8],[-5.9,54.6]]},
+           {k:'ball',t0:124,from:'the north-east',w:[[3.6,59.6],[-1.8,52.4]]}],nat:[{t0:120,t1:133}]}
+];
+
+/* ---------- state ---------- */
+let S={area:'UKI2',scn:'drones',sound:true,fast:false};
+try{Object.assign(S,JSON.parse(localStorage.getItem('airalertuk')||'{}'));}catch(e){}
+const save=()=>{try{localStorage.setItem('airalertuk',JSON.stringify(S));}catch(e){}};
+const byId={};REG.forEach(r=>byId[r.id]=r);
+let run=null,raf=0,lastTs=0,mePos=null;
+
+/* ---------- geometry ---------- */
+REG.forEach(r=>{let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const g of r.r)for(let i=0;i<g.length;i+=2){a=Math.min(a,g[i]);c=Math.max(c,g[i]);b=Math.min(b,g[i+1]);d=Math.max(d,g[i+1]);}r.bb=[a,b,c,d];});
+function inside(r,x,y){
+  const b=r.bb;if(x<b[0]||x>b[2]||y<b[1]||y>b[3])return false;
+  let c=false;
+  for(const g of r.r)for(let i=0,j=g.length-2;i<g.length;j=i,i+=2){
+    const xi=g[i],yi=g[i+1],xj=g[j],yj=g[j+1];
+    if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c;
+  }
+  return c;
+}
+const RING=[[0,0],[1,0],[.7,.7],[0,1],[-.7,.7],[-1,0],[-.7,-.7],[0,-1],[.7,-.7],[.5,0],[0,.5],[-.5,0],[0,-.5]];
+function near(r,x,y,buf){
+  const b=r.bb;if(x<b[0]-buf||x>b[2]+buf||y<b[1]-buf||y>b[3]+buf)return false;
+  for(const o of RING)if(inside(r,x+o[0]*buf,y+o[1]*buf))return true;
+  return false;
+}
+function regionAt(x,y,buf){
+  for(const r of REG)if(inside(r,x,y))return r;
+  if(buf)for(const r of REG)if(near(r,x,y,buf))return r;
+  return null;
+}
+function prep(t){
+  const K=KIND[t.k],p=t.w.map(w=>proj(w[0],w[1])),cum=[0];
+  for(let i=1;i<p.length;i++)cum.push(cum[i-1]+Math.hypot(p[i][0]-p[i-1][0],p[i][1]-p[i-1][1]));
+  const dx=p[p.length-1][0]-p[0][0],dy=p[p.length-1][1]-p[0][1];
+  const brg=(Math.atan2(dx,-dy)*180/Math.PI+360)%360;
+  return {k:t.k,K,t0:t.t0,from:t.from,p,cum,total:cum[cum.length-1],sp:K.v/KM,
+    head:['north','north-east','east','south-east','south','south-west','west','north-west'][Math.round(brg/45)%8],
+    seen:false,done:null,g:null};
+}
+function posAt(th,d){
+  d=Math.max(0,Math.min(th.total,d));
+  let i=1;while(i<th.cum.length-1&&th.cum[i]<d)i++;
+  const a=th.p[i-1],b=th.p[i],f=(d-th.cum[i-1])/((th.cum[i]-th.cum[i-1])||1);
+  return [a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,Math.atan2(b[1]-a[1],b[0]-a[0])*180/Math.PI,i];
+}
+
+/* ---------- map ---------- */
+const map=$('map');
+const gGrat=el('g',{},map),gReg=el('g',{},map),gThr=el('g',{},map),gMe=el('g',{},map);
+for(let lo=-8;lo<=2;lo+=2){const x=proj(lo,0)[0];el('line',{x1:x,y1:0,x2:x,y2:741,class:'grat'},gGrat);el('text',{x:x+3,y:735,class:'gratt'},gGrat).textContent=Math.abs(lo)+'°'+(lo<0?'W':lo>0?'E':'');}
+for(let la=50;la<=60;la+=2){const y=proj(0,la)[1];el('line',{x1:0,y1:y,x2:484,y2:y,class:'grat'},gGrat);el('text',{x:4,y:y-3,class:'gratt'},gGrat).textContent=la+'°N';}
+REG.forEach(r=>{
+  r.el=el('path',{class:'reg',d:r.r.map(g=>{let s='M'+g[0]+' '+g[1];for(let i=2;i<g.length;i+=2)s+='L'+g[i]+' '+g[i+1];return s+'Z';}).join('')},gReg);
+  el('title',{},r.el).textContent=r.n;
+  r.el.addEventListener('click',()=>setArea(r.id,r.n+' is now your area.'));
+});
+const sel=$('areaSel');
+REG.forEach(r=>{const o=document.createElement('option');o.value=r.id;o.textContent=r.n;sel.appendChild(o);});
+sel.addEventListener('change',()=>setArea(sel.value,''));
+
+function setArea(id,msg){
+  if(!byId[id])id='UKI2';
+  S.area=id;sel.value=id;save();
+  if(msg!==null)$('locMsg').textContent=msg||'Pick your area from the list, tap it on the map, or use your location.';
+  paint();
+}
+function paint(){
+  let n=0;
+  REG.forEach(r=>{const on=!!(run&&run.st[r.id].on);if(on)n++;r.el.classList.toggle('on',on);r.el.classList.toggle('mine',r.id===S.area);});
+  gReg.appendChild(byId[S.area].el);
+  $('cnt').textContent=n;
+  const me=byId[S.area],box=$('status'),st=run&&run.st[S.area];
+  let cls='idle',state='No alert',sub='No simulation running. Choose a raid and press Start.';
+  if(run&&run.over){sub=run.summary;}
+  else if(run){
+    if(st.on){cls='alert';state='Air raid alert';sub=[...st.kinds].join(' and ')+'. Active for '+Math.max(0,Math.floor(run.t-st.since))+' min. Go to shelter now.';}
+    else if(st.cleared!==null&&run.t-st.cleared<8){cls='';state='All clear';sub='The alert for '+me.n+' has ended.';}
+    else{cls='';sub=n?n+(n===1?' other area is':' other areas are')+' under alert.':'No areas are under alert.';}
+  }
+  box.className='panel status '+cls;$('state').textContent=state;$('sub').textContent=sub;
+}
+
+/* ---------- location ---------- */
+$('locBtn').addEventListener('click',()=>{
+  const m=$('locMsg'),fail=t=>{m.textContent=t;};
+  if(!navigator.geolocation)return fail('This browser has no location service. Pick your area from the list.');
+  m.textContent='Finding where you are.';
+  try{navigator.geolocation.getCurrentPosition(p=>{
+    const [x,y]=proj(p.coords.longitude,p.coords.latitude),r=regionAt(x,y,25/KM);
+    gMe.textContent='';mePos=null;
+    if(!r)return fail('Your location is outside the UK, so it matches no area. Pick one from the list to try the simulation.');
+    mePos=[x,y];el('circle',{cx:x,cy:y,r:5,class:'me'},gMe);
+    setArea(r.id,'Location found. Your area is '+r.n+'.');
+  },e=>fail(e.code===1?'Location permission was refused. Allow it in your browser settings and try again, or pick your area from the list.':'No position could be found. Pick your area from the list.'),
+  {timeout:10000,maximumAge:60000});}catch(e){fail('Location is not available here. Pick your area from the list.');}
+});
+
+/* ---------- sound ---------- */
+let AC=null,sir=null;
+function ac(){try{if(!AC)AC=new (window.AudioContext||window.webkitAudioContext)();if(AC.state==='suspended')AC.resume();}catch(e){AC=null;}return AC;}
+function stopSiren(){if(sir){try{const t=AC.currentTime;sir.g.gain.cancelScheduledValues(t);sir.g.gain.setTargetAtTime(0,t,.08);sir.o.forEach(o=>o.stop(t+.5));}catch(e){}sir=null;}}
+function tone(sec,ramp){
+  stopSiren();if(!S.sound)return;const a=ac();if(!a)return;
+  try{
+    const t=a.currentTime,g=a.createGain(),f=a.createBiquadFilter();f.type='lowpass';f.frequency.value=1500;
+    g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(.22,t+.4);g.gain.setValueAtTime(.22,t+sec-.8);g.gain.linearRampToValueAtTime(0,t+sec);
+    const o=[1,1.006].map(m=>{const x=a.createOscillator();x.type='sawtooth';ramp(x.frequency,t,m);x.connect(f);x.start(t);x.stop(t+sec+.1);return x;});
+    f.connect(g);g.connect(a.destination);sir={g,o};
+  }catch(e){}
+}
+const wail=()=>tone(24,(fr,t,m)=>{fr.setValueAtTime(250*m,t);for(let i=0;i<4;i++){fr.linearRampToValueAtTime(600*m,t+i*6+2.6);fr.linearRampToValueAtTime(330*m,t+i*6+6);}});
+const steady=()=>tone(5,(fr,t,m)=>{fr.setValueAtTime(250*m,t);fr.linearRampToValueAtTime(560*m,t+1.2);});
+function soundUI(){const b=$('soundBtn');b.textContent=S.sound?'Sound on':'Sound off';b.setAttribute('aria-pressed',S.sound);}
+$('soundBtn').addEventListener('click',()=>{S.sound=!S.sound;if(S.sound)ac();else stopSiren();soundUI();save();});
+
+/* ---------- log, takeover, toast ---------- */
+const fmt=t=>{const m=((run.start+Math.floor(t))%1440+1440)%1440;return String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');};
+function log(cls,tag,text){
+  const ul=$('log'),e=ul.querySelector('.empty');if(e)e.remove();
+  const li=document.createElement('li'),tm=document.createElement('time'),tg=document.createElement('span'),tx=document.createElement('span');
+  tm.textContent=fmt(run.t);tg.className='tag '+cls;tg.textContent=tag;tx.textContent=text;li.append(tm,tg,tx);ul.prepend(li);
+  while(ul.children.length>120)ul.lastChild.remove();
+}
+let toastT=0;
+function toast(t){const e=$('toast');e.textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),6000);}
+function takeover(r,kinds){$('takeWhere').textContent=r.n;$('takeWhat').textContent=kinds+' heading for your area.';$('take').classList.add('show');$('takeOk').focus();wail();}
+$('takeOk').addEventListener('click',()=>$('take').classList.remove('show'));
+$('takeMute').addEventListener('click',stopSiren);
+
+/* ---------- simulation ---------- */
+function raidsUI(){
+  const box=$('raids');box.textContent='';
+  SCN.forEach(s=>{const b=document.createElement('button');b.type='button';b.className='raid';b.id='raid-'+s.id;b.setAttribute('aria-pressed',s.id===S.scn);
+    const n=document.createElement('b'),d=document.createElement('span');n.textContent=s.name;d.textContent=s.blurb;b.append(n,d);
+    b.addEventListener('click',()=>{S.scn=s.id;save();if(run)stop();raidsUI();});box.appendChild(b);});
+}
+function start(){
+  stop();ac();
+  const sc=SCN.find(s=>s.id===S.scn)||SCN[0],hm=sc.start.split(':');
+  run={sc,t:0,start:+hm[0]*60+ +hm[1],th:sc.threats.map(prep),nat:sc.nat.map(n=>({t0:n.t0,t1:n.t1,seen:false})),st:{},lc:-1,over:false,hit:new Set(),longest:0,mine:0,summary:''};
+  REG.forEach(r=>run.st[r.id]={on:false,since:0,last:-99,kinds:new Set(),cleared:null});
+  run.end=Math.max(...run.th.map(t=>t.t0+t.total/t.sp),...run.nat.map(n=>n.t1),0);
+  $('log').textContent='';
+  log('i','Start',sc.name+'. Simulated start time '+sc.start+'.');
+  $('goBtn').textContent='Stop simulation';$('goBtn').classList.add('stop');
+  lastTs=0;raf=requestAnimationFrame(frame);paint();
+}
+function stop(){
+  cancelAnimationFrame(raf);stopSiren();gThr.textContent='';$('take').classList.remove('show');
+  run=null;$('goBtn').textContent='Start simulation';$('goBtn').classList.remove('stop');$('clock').textContent='--:--';paint();
+}
+function finish(){
+  cancelAnimationFrame(raf);run.over=true;
+  run.summary='Simulation finished. '+run.hit.size+' of 37 areas were alerted, the longest for '+Math.round(run.longest)+' min. '+(run.mine?'Your area was under alert for '+Math.round(run.mine)+' min.':'Your area was never under alert.');
+  log('i','End',run.summary);
+  $('goBtn').textContent='Run it again';$('goBtn').classList.remove('stop');paint();
+}
+function calc(){
+  const t=run.t,trig=new Map(),add=(id,k)=>{if(!trig.has(id))trig.set(id,new Set());trig.get(id).add(k);};
+  for(const n of run.nat){
+    if(t>=n.t0&&!n.seen){n.seen=true;log('t','Detect','Ballistic launch detected. Nationwide alert.');}
+    if(t>=n.t0&&t<n.t1)REG.forEach(r=>add(r.id,KIND.ball.one));
+  }
+  for(const th of run.th){
+    if(th.done!==null||t<th.t0)continue;
+    const d=(t-th.t0)*th.sp,buf=th.K.buf/KM,reach=th.K.lead*th.sp;
+    for(let s=0;s<=reach;s+=5){
+      if(d+s>th.total+1)break;
+      const p=posAt(th,d+s);
+      for(const r of REG)if(!(trig.has(r.id)&&trig.get(r.id).has(th.K.one))&&near(r,p[0],p[1],buf))add(r.id,th.K.one);
+    }
+  }
+  const ons=[],offs=[];
+  for(const r of REG){
+    const st=run.st[r.id],k=trig.get(r.id),mine=r.id===S.area;
+    if(k){
+      st.last=t;
+      if(!st.on){st.on=true;st.since=t;st.kinds=new Set(k);run.hit.add(r.id);ons.push(r.n+'. '+[...k].join(' and ')+'.');if(mine)takeover(r,[...k].join(' and '));}
+      else k.forEach(x=>st.kinds.add(x));
+    }else if(st.on&&t-st.last>=HOLD){
+      const dur=t-st.since;st.on=false;st.cleared=t;run.longest=Math.max(run.longest,dur);
+      offs.push(r.n+'. Alert lasted '+Math.round(dur)+' min.');
+      if(mine){run.mine+=dur;$('take').classList.remove('show');steady();toast('All clear for '+r.n+'. The alert lasted '+Math.round(dur)+' simulated minutes.');}
+    }
+  }
+  if(ons.length>=30)log('a','Alert','All '+ons.length+' areas. Ballistic missile.');else ons.forEach(x=>log('a','Alert',x));
+  if(offs.length>=30)log('c','All clear','All '+offs.length+' areas.');else offs.forEach(x=>log('c','All clear',x));
+  paint();
+  if(t>run.end&&!REG.some(r=>run.st[r.id].on))finish();
+}
+function frame(ts){
+  if(!run||run.over)return;
+  const dt=lastTs?Math.min(.1,(ts-lastTs)/1000):0;lastTs=ts;
+  run.t+=dt*(S.fast?9:2.5);
+  for(const th of run.th){
+    if(run.t<th.t0)continue;
+    if(!th.seen){
+      th.seen=true;
+      th.g=el('g',{},gThr);th.tr=el('polyline',{class:'trail'},th.g);th.m=el('g',{},th.g);
+      el('circle',{r:13,class:'pulse'},th.m);th.ic=el('path',{d:th.K.shape,class:'mark'},th.m);
+      if(th.k!=='ball')log('t','Detect',th.K.one+' detected over '+th.from+', heading '+th.head+'.');
+    }
+    if(th.done!==null){if(th.g&&run.t-th.done>6){th.g.remove();th.g=null;}continue;}
+    const d=(run.t-th.t0)*th.sp,p=posAt(th,d);
+    th.tr.setAttribute('points',th.p.slice(0,p[3]).map(q=>q[0].toFixed(1)+','+q[1].toFixed(1)).join(' ')+' '+p[0].toFixed(1)+','+p[1].toFixed(1));
+    th.m.setAttribute('transform','translate('+p[0].toFixed(1)+' '+p[1].toFixed(1)+')');
+    th.ic.setAttribute('transform','rotate('+p[2].toFixed(0)+')');
+    if(d>=th.total){
+      th.done=run.t;th.m.textContent='';el('path',{d:'M-6 -6L6 6M-6 6L6 -6',class:'hit'},th.m);
+      const r=regionAt(p[0],p[1],20/KM);
+      log('i','Down',th.K.one+' intercepted'+(r?' over '+r.n:' off the coast')+'.');
+    }
+  }
+  $('clock').textContent=fmt(run.t);
+  const c=Math.floor(run.t*2);if(c!==run.lc){run.lc=c;calc();}
+  if(run&&!run.over)raf=requestAnimationFrame(frame);
+}
+$('goBtn').addEventListener('click',()=>{if(run&&!run.over)stop();else start();});
+function fastUI(){$('fastBtn').setAttribute('aria-pressed',S.fast);$('fastBtn').textContent=S.fast?'Normal speed':'Fast forward';}
+$('fastBtn').addEventListener('click',()=>{S.fast=!S.fast;fastUI();save();});
+
+function boot(d){
+  if(d&&d.area)Object.assign(S,d);
+  raidsUI();soundUI();fastUI();setArea(S.area,null);
+}
+try{window.claude&&window.claude.hot&&window.claude.hot.snapshot(()=>S);}catch(e){}
+if(window.claude&&window.claude.hot&&window.claude.hot.ready)window.claude.hot.ready(boot);else boot((window.claude&&window.claude.hot&&window.claude.hot.data)||{});
+</script>
+</body>
+</html>
