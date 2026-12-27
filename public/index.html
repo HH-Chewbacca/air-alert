@@ -39,11 +39,14 @@ h1,h2,p{margin:0}
 .top h1{font:700 26px/1 var(--display);letter-spacing:.02em;text-transform:uppercase;margin-right:auto}
 .sim{font:700 13px/1 var(--display);letter-spacing:.14em;color:#1a1300;background:var(--warn);padding:5px 8px;border-radius:4px}
 .note{color:var(--mute);font-size:14px}
+.snd{padding:8px 10px;display:grid;place-items:center}
+.snd svg{width:24px;height:24px;display:block}
+.snd[aria-pressed="false"]{color:var(--mute)}
 </style>
 <header class="top">
   <h1>Air Alert UK</h1>
   <span class="sim">SIMULATION</span>
-  <button class="btn" id="soundBtn" type="button" aria-pressed="true">Sound on</button>
+  <button class="btn snd" id="soundBtn" type="button" aria-pressed="true" aria-label="Sound is on. Turn sound off"></button>
 </header>
 <p class="note">Every alert here is simulated. This page is not connected to any real warning service.</p>
 
@@ -333,9 +336,13 @@ function tone(sec,ramp){
     f.connect(g);g.connect(a.destination);sir={g,o};
   }catch(e){}
 }
-const wail=()=>tone(24,(fr,t,m)=>{fr.setValueAtTime(250*m,t);for(let i=0;i<4;i++){fr.linearRampToValueAtTime(600*m,t+i*6+2.6);fr.linearRampToValueAtTime(330*m,t+i*6+6);}});
-const steady=()=>tone(5,(fr,t,m)=>{fr.setValueAtTime(250*m,t);fr.linearRampToValueAtTime(560*m,t+1.2);});
-function soundUI(){const b=$('soundBtn');b.textContent=S.sound?'Sound on':'Sound off';b.setAttribute('aria-pressed',S.sound);}
+// Alert: rising and falling wail, one swing every 4 seconds. All clear: one steady note.
+const wail=()=>tone(32,(fr,t,m)=>{fr.setValueAtTime(300*m,t);for(let i=0;i<8;i++){fr.linearRampToValueAtTime(760*m,t+i*4+1.8);fr.linearRampToValueAtTime(300*m,t+i*4+4);}});
+const steady=()=>tone(8,(fr,t,m)=>{fr.setValueAtTime(540*m,t);});
+function soundUI(){
+  const b=$('soundBtn');b.setAttribute('aria-pressed',S.sound);b.setAttribute('aria-label',S.sound?'Sound is on. Turn sound off':'Sound is off. Turn sound on');
+  b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/>'+(S.sound?'<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>':'<path d="M16 9l6 6M22 9l-6 6"/>')+'</svg>';
+}
 $('soundBtn').addEventListener('click',()=>{S.sound=!S.sound;if(S.sound)ac();else stopSiren();soundUI();save();});
 
 /* ---------- log, takeover, toast ---------- */
