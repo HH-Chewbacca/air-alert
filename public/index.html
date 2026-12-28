@@ -15,7 +15,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 /* Layout idea: a night map room. Status first, map second, raid controls and log after. One dark theme by choice. */
-:root{--sea:#0d1826;--panel:#152234;--land:#26384f;--line:#3d5372;--ink:#e9eef5;--mute:#93a4ba;--alert:#e4392d;--warn:#f0a81c;--clear:#35b37e;
+:root{--sea:#0d1826;--panel:#152234;--land:#26384f;--line:#3d5372;--ink:#e9eef5;--mute:#93a4ba;--alert:#e4392d;--warn:#f0a81c;--threat:#c98bff;--clear:#35b37e;
 --display:"Barlow Condensed","Arial Narrow",Arial,sans-serif;--body:"Barlow","Helvetica Neue",Arial,sans-serif;color-scheme:dark}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--sea);color:var(--ink);font:400 16px/1.45 var(--body)}
@@ -57,6 +57,8 @@ h1,h2,p{margin:0}
 .status{border-left:6px solid var(--clear);display:grid;gap:8px}
 .status.alert{border-color:var(--alert);background:#3a1518}
 .status.idle{border-left-color:var(--line)}
+.status.amber{border-color:var(--warn);background:#3a2c10}
+.status.amber .state{color:var(--warn)}
 .state{font:700 40px/1 var(--display);letter-spacing:.01em;text-transform:uppercase;color:var(--clear)}
 .status.alert .state{color:#ff6a5e}
 .status.idle .state{color:var(--ink)}
@@ -84,13 +86,14 @@ h1,h2,p{margin:0}
 .mapbox svg{display:block;width:100%;height:auto;max-height:78vh}
 .reg{fill:var(--land);stroke:var(--sea);stroke-width:1;cursor:pointer;transition:fill .4s}
 .reg:hover{fill:#32486a}
+.reg.amb{fill:var(--warn)}
 .reg.on{fill:var(--alert)}
 .reg.mine{stroke:var(--ink);stroke-width:2.4}
 .grat{stroke:#1b2a40;stroke-width:1}
 .gratt{fill:#40587a;font:500 9px var(--body)}
-.trail{fill:none;stroke:var(--warn);stroke-width:1.6;stroke-dasharray:4 4;opacity:.75}
-.mark{fill:var(--warn);stroke:#1a1300;stroke-width:1}
-.pulse{fill:none;stroke:var(--warn);stroke-width:1.5;animation:pulse 1.4s ease-out infinite;transform-box:fill-box;transform-origin:center}
+.trail{fill:none;stroke:var(--threat);stroke-width:1.6;stroke-dasharray:4 4;opacity:.75}
+.mark{fill:var(--threat);stroke:#1c0f2b;stroke-width:1}
+.pulse{fill:none;stroke:var(--threat);stroke-width:1.5;animation:pulse 1.4s ease-out infinite;transform-box:fill-box;transform-origin:center}
 @keyframes pulse{from{transform:scale(.4);opacity:.9}to{transform:scale(1.6);opacity:0}}
 .hit{stroke:var(--ink);stroke-width:2.4;fill:none}
 .me{fill:#6fd0ff;stroke:var(--sea);stroke-width:2}
@@ -100,12 +103,13 @@ h1,h2,p{margin:0}
 .count b{color:var(--ink);font-size:22px}
 </style>
 <section class="panel mapbox">
-  <div class="count"><b id="cnt">0</b> of 37 areas<br>under alert</div>
-  <svg id="map" viewBox="0 0 484 741" role="img" aria-label="Map of UK areas. Areas under alert are red."></svg>
+  <div class="count"><b id="cnt">0</b> red alert<br><b id="cntA">0</b> amber alert</div>
+  <svg id="map" viewBox="0 0 484 741" role="img" aria-label="Map of UK areas. Areas on red alert are red and areas on amber alert are amber."></svg>
   <div class="legend">
-    <span><i style="background:var(--alert)"></i>Under alert</span>
+    <span><i style="background:var(--alert)"></i>Red alert</span>
+    <span><i style="background:var(--warn)"></i>Amber alert</span>
     <span><i style="background:var(--land)"></i>No alert</span>
-    <span><i style="background:var(--warn)"></i>Simulated threat</span>
+    <span><i style="background:var(--threat)"></i>Simulated threat</span>
     <span><i style="border:2px solid var(--ink)"></i>Your area</span>
   </div>
 </section>
@@ -116,7 +120,7 @@ h1,h2,p{margin:0}
 .raid{text-align:left;background:var(--sea);border:1px solid var(--line);border-radius:8px;padding:10px 12px;display:grid;gap:2px}
 .raid b{font:600 19px/1.15 var(--display);letter-spacing:.02em}
 .raid span{color:var(--mute);font-size:14px}
-.raid[aria-pressed="true"]{border-color:var(--warn);box-shadow:inset 4px 0 0 var(--warn)}
+.raid[aria-pressed="true"]{border-color:var(--ink);box-shadow:inset 4px 0 0 var(--ink)}
 .ctl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
 .go{background:var(--ink);color:#0d1826;border-color:var(--ink);font-weight:600;flex:1 1 150px}
 .go.stop{background:transparent;color:var(--ink);border-color:var(--alert)}
@@ -139,7 +143,7 @@ h1,h2,p{margin:0}
 .log li{display:grid;grid-template-columns:48px 78px minmax(0,1fr);gap:8px;padding:7px 0;border-top:1px solid #22334b;font-size:15px;align-items:baseline}
 .log time{color:var(--mute);font-variant-numeric:tabular-nums}
 .tag{font:700 12px/1 var(--display);letter-spacing:.1em;text-transform:uppercase;padding:4px 6px;border-radius:4px;text-align:center}
-.tag.a{background:var(--alert);color:#fff}.tag.c{background:var(--clear);color:#06251a}.tag.t{background:var(--warn);color:#1a1300}.tag.i{border:1px solid var(--line);color:var(--mute)}
+.tag.a{background:var(--alert);color:#fff}.tag.c{background:var(--clear);color:#06251a}.tag.t{background:var(--threat);color:#1c0f2b}.tag.w{background:var(--warn);color:#1a1300}.tag.i{border:1px solid var(--line);color:var(--mute)}
 .log .empty{display:block;color:var(--mute);border:0}
 </style>
 <section class="panel">
@@ -153,9 +157,10 @@ h1,h2,p{margin:0}
 </style>
 <section class="panel how">
   <div class="eyebrow">How it works</div>
-  <p><b>Alert.</b> When a threat is heading for an area, that area turns red, a wailing siren sounds and your phone shows a full-screen warning if it is your area.</p>
+  <p><b>Amber alert.</b> A threat is approaching but still some way off. The area turns amber and you get a short warning tone. Be ready to take shelter.</p>
+  <p><b>Red alert.</b> The threat is close. The area turns red, a wailing siren sounds and your phone shows a full-screen warning if it is your area.</p>
   <p><b>All clear.</b> Six simulated minutes after the last threat has gone, the area returns to normal and a steady tone sounds.</p>
-  <p><b>Nationwide alert.</b> A ballistic launch puts every area under alert at once, because nobody can tell where it will come down in time.</p>
+  <p><b>Nationwide alert.</b> A ballistic launch puts every area straight on red alert with no amber stage, because nobody can tell where it will come down in time.</p>
 </section>
 </div>
 </div>
@@ -172,11 +177,12 @@ h1,h2,p{margin:0}
 .take .btn.ghost{background:transparent;color:#fff}
 .take small{letter-spacing:.14em;font:700 13px var(--display)}
 .toast{position:fixed;left:16px;right:16px;top:12px;margin:0 auto;max-width:480px;background:var(--clear);color:#06251a;font-weight:600;padding:12px 14px;border-radius:8px;z-index:9;display:none}
+.toast.amber{background:var(--warn);color:#1a1300}
 .toast.show{display:flex;gap:12px;align-items:center}
 .toast span{flex:1;min-width:0}
 .toast .btn{border-color:#06251a;color:#06251a;font-weight:600;flex:none}
 </style>
-<p class="note" id="ver" style="padding:0 16px 24px;max-width:1040px;margin:-24px auto 0">Version 4</p>
+<p class="note" id="ver" style="padding:0 16px 24px;max-width:1040px;margin:-24px auto 0">Version 5</p>
 <div class="take" id="take" role="alertdialog" aria-labelledby="takeH">
   <div>
     <small>SIMULATION</small>
@@ -198,11 +204,11 @@ const NS='http://www.w3.org/2000/svg';
 const el=(n,a,p)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;};
 const KM=1.711;                                   // km per map unit
 const proj=(lo,la)=>[(lo+9.2)*37.7457,(61-la)*65];
-const HOLD=6;                                     // simulated minutes before the all clear
+const HOLD=6,HOLD_A=3;                                     // simulated minutes before the all clear
 
 const KIND={
-  drone:{one:'Drones',v:3.1,lead:12,buf:14,shape:'M8 0L-6 5L-3 0L-6 -5Z'},
-  cruise:{one:'Cruise missiles',v:13.3,lead:8,buf:20,shape:'M10 0L-7 3.5L-7 -3.5Z'},
+  drone:{one:'Drones',v:3.1,lead:12,buf:14,leadA:32,bufA:26,shape:'M8 0L-6 5L-3 0L-6 -5Z'},
+  cruise:{one:'Cruise missiles',v:13.3,lead:8,buf:20,leadA:20,bufA:36,shape:'M10 0L-7 3.5L-7 -3.5Z'},
   ball:{one:'Ballistic missile',v:95,lead:20,buf:30,shape:'M9 0L0 5L-9 0L0 -5Z'}
 };
 const SCN=[
@@ -296,17 +302,18 @@ function setArea(id,msg){
   paint();
 }
 function paint(){
-  let n=0;
-  REG.forEach(r=>{const on=!!(run&&run.st[r.id].on);if(on)n++;r.el.classList.toggle('on',on);r.el.classList.toggle('mine',r.id===S.area);});
+  let n=0,na=0;
+  REG.forEach(r=>{const l=run?run.st[r.id].lvl:0;if(l===2)n++;if(l===1)na++;r.el.classList.toggle('on',l===2);r.el.classList.toggle('amb',l===1);r.el.classList.toggle('mine',r.id===S.area);});
   gReg.appendChild(byId[S.area].el);
-  $('cnt').textContent=n;
+  $('cnt').textContent=n;$('cntA').textContent=na;
   const me=byId[S.area],box=$('status'),st=run&&run.st[S.area];
   let cls='idle',state='No alert',sub='No simulation running. Choose a raid and press Start.';
   if(run&&run.over){sub=run.summary;}
   else if(run){
-    if(st.on){cls='alert';state='Air raid alert';sub=[...st.kinds].join(' and ')+'. Active for '+Math.max(0,Math.floor(run.t-st.since))+' min. Go to shelter now.';}
+    if(st.lvl===2){cls='alert';state='Red alert';sub=[...st.kinds].join(' and ')+'. Active for '+Math.max(0,Math.floor(run.t-st.since))+' min. Go to shelter now.';}
+    else if(st.lvl===1){cls='amber';state='Amber alert';sub=[...st.kinds].join(' and ')+' approaching. Be ready to take shelter.';}
     else if(st.cleared!==null&&run.t-st.cleared<8){cls='';state='All clear';sub='The alert for '+me.n+' has ended.';}
-    else{cls='';sub=n?n+(n===1?' other area is':' other areas are')+' under alert.':'No areas are under alert.';}
+    else{cls='';sub=(n||na)?'Elsewhere: '+n+' on red alert, '+na+' on amber.':'No areas are under alert.';}
   }
   box.className='panel status '+cls;$('state').textContent=state;$('sub').textContent=sub;
 }
@@ -348,6 +355,12 @@ function tone(sec,ev){
 }
 function wail(){const ev=[];for(let i=0;i<6;i++){ev.push([i*6,1,.65],[i*6+2.6,.3,4.2]);}ev.push([36,.04,1.6]);tone(42,ev);}
 const steady=()=>tone(15,[[0,1,.45],[10,.04,1.6]]);
+function pips(){
+  stopSiren();if(!S.sound)return;const a=ac();if(!a)return;
+  try{const t=a.currentTime,g=a.createGain(),x=a.createOscillator();x.type='triangle';x.frequency.value=570;g.gain.setValueAtTime(0,t);
+    for(let i=0;i<3;i++){g.gain.setTargetAtTime(.22,t+i*.7,.02);g.gain.setTargetAtTime(0,t+i*.7+.35,.04);}
+    x.connect(g);g.connect(a.destination);x.start(t);x.stop(t+2.4);sir={g,o:[x]};}catch(e){}
+}
 function soundUI(){
   const b=$('soundBtn');b.setAttribute('aria-pressed',S.sound);b.setAttribute('aria-label',S.sound?'Sound is on. Turn sound off':'Sound is off. Turn sound on');
   b.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 9v6h4l5 4V5L7 9z" fill="currentColor"/>'+(S.sound?'<path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12"/>':'<path d="M16 9l6 6M22 9l-6 6"/>')+'</svg>';
@@ -363,7 +376,7 @@ function log(cls,tag,text){
   while(ul.children.length>120)ul.lastChild.remove();
 }
 let toastT=0;
-function toast(t){const e=$('toast');$('toastTxt').textContent=t;e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),9000);}
+function toast(t,amber){const e=$('toast');$('toastTxt').textContent=t;e.classList.toggle('amber',!!amber);e.classList.add('show');clearTimeout(toastT);toastT=setTimeout(()=>e.classList.remove('show'),9000);}
 $('toastMute').addEventListener('click',()=>{stopSiren();clearTimeout(toastT);$('toast').classList.remove('show');});
 function takeover(r,kinds){$('takeWhere').textContent=r.n;$('takeWhat').textContent=kinds+' heading for your area.';$('take').classList.add('show');$('takeOk').focus();wail();}
 $('takeOk').addEventListener('click',()=>$('take').classList.remove('show'));
@@ -379,8 +392,8 @@ function raidsUI(){
 function start(){
   stop();ac();
   const sc=SCN.find(s=>s.id===S.scn)||SCN[0],hm=sc.start.split(':');
-  run={sc,t:0,start:+hm[0]*60+ +hm[1],th:sc.threats.map(prep),nat:sc.nat.map(n=>({t0:n.t0,t1:n.t1,seen:false})),st:{},lc:-1,over:false,hit:new Set(),longest:0,mine:0,summary:''};
-  REG.forEach(r=>run.st[r.id]={on:false,since:0,last:-99,kinds:new Set(),cleared:null});
+  run={sc,t:0,start:+hm[0]*60+ +hm[1],th:sc.threats.map(prep),nat:sc.nat.map(n=>({t0:n.t0,t1:n.t1,seen:false})),st:{},lc:-1,over:false,hit:new Set(),hitA:new Set(),longest:0,mine:0,summary:''};
+  REG.forEach(r=>run.st[r.id]={lvl:0,on:false,since:0,lastR:-99,lastA:-99,kinds:new Set(),cleared:null,hadRed:false});
   run.end=Math.max(...run.th.map(t=>t.t0+t.total/t.sp),...run.nat.map(n=>n.t1),0);
   $('log').textContent='';
   log('i','Start',sc.name+'. Simulated start time '+sc.start+'.');
@@ -393,42 +406,63 @@ function stop(){
 }
 function finish(){
   cancelAnimationFrame(raf);run.over=true;
-  run.summary='Simulation finished. '+run.hit.size+' of 37 areas were alerted, the longest for '+Math.round(run.longest)+' min. '+(run.mine?'Your area was under alert for '+Math.round(run.mine)+' min.':'Your area was never under alert.');
+  const ao=[...run.hitA].filter(x=>!run.hit.has(x)).length;
+  run.summary='Simulation finished. '+run.hit.size+' of 37 areas went to red alert, the longest for '+Math.round(run.longest)+' min'+(ao?', and '+ao+' more saw amber only':'')+'. '+(run.mine?'Your area was on red alert for '+Math.round(run.mine)+' min.':run.hitA.has(S.area)?'Your area saw amber but never red.':'Your area was never under alert.');
   log('i','End',run.summary);
   $('goBtn').textContent='Run it again';$('goBtn').classList.remove('stop');paint();
 }
 function calc(){
-  const t=run.t,trig=new Map(),add=(id,k)=>{if(!trig.has(id))trig.set(id,new Set());trig.get(id).add(k);};
+  const t=run.t,tR=new Map(),tA=new Map(),add=(m,id,k)=>{if(!m.has(id))m.set(id,new Set());m.get(id).add(k);};
   for(const n of run.nat){
-    if(t>=n.t0&&!n.seen){n.seen=true;log('t','Detect','Ballistic launch detected. Nationwide alert.');}
-    if(t>=n.t0&&t<n.t1)REG.forEach(r=>add(r.id,KIND.ball.one));
+    if(t>=n.t0&&!n.seen){n.seen=true;log('t','Detect','Ballistic launch detected. Nationwide red alert.');}
+    if(t>=n.t0&&t<n.t1)REG.forEach(r=>add(tR,r.id,KIND.ball.one));
   }
   for(const th of run.th){
     if(th.done!==null||t<th.t0)continue;
-    const d=(t-th.t0)*th.sp,buf=th.K.buf/KM,reach=th.K.lead*th.sp;
-    for(let s=0;s<=reach;s+=5){
+    const K=th.K,d=(t-th.t0)*th.sp,buf=K.buf/KM,reach=K.lead*th.sp,bufA=(K.bufA||K.buf)/KM,reachA=(K.leadA||K.lead)*th.sp;
+    for(let s=0;s<=reachA;s+=5){
       if(d+s>th.total+1)break;
       const p=posAt(th,d+s);
-      for(const r of REG)if(!(trig.has(r.id)&&trig.get(r.id).has(th.K.one))&&near(r,p[0],p[1],buf))add(r.id,th.K.one);
+      for(const r of REG){
+        if(s<=reach&&!(tR.has(r.id)&&tR.get(r.id).has(K.one))&&near(r,p[0],p[1],buf))add(tR,r.id,K.one);
+        if(!(tA.has(r.id)&&tA.get(r.id).has(K.one))&&near(r,p[0],p[1],bufA))add(tA,r.id,K.one);
+      }
     }
   }
   const ons=[],offs=[];
   for(const r of REG){
-    const st=run.st[r.id],k=trig.get(r.id),mine=r.id===S.area;
-    if(k){
-      st.last=t;
-      if(!st.on){st.on=true;st.since=t;st.kinds=new Set(k);run.hit.add(r.id);ons.push(r.n+'. '+[...k].join(' and ')+'.');if(mine)takeover(r,[...k].join(' and '));}
-      else k.forEach(x=>st.kinds.add(x));
-    }else if(st.on&&t-st.last>=HOLD){
-      const dur=t-st.since;st.on=false;st.cleared=t;run.longest=Math.max(run.longest,dur);
-      offs.push(r.n+'. Alert lasted '+Math.round(dur)+' min.');
-      if(mine){run.mine+=dur;$('take').classList.remove('show');steady();toast('All clear for '+r.n+'. The alert lasted '+Math.round(dur)+' simulated minutes.');}
+    const st=run.st[r.id],kR=tR.get(r.id),kA=tA.get(r.id),mine=r.id===S.area,was=st.lvl;
+    if(kR){st.lastR=t;st.lastA=t;}
+    if(kA)st.lastA=t;
+    const lvl=(kR||(was===2&&t-st.lastR<HOLD))?2:(kA||(was>=1&&t-st.lastA<HOLD_A))?1:0;
+    const k=kR||kA;
+    if(was===0&&lvl>0){st.kinds=new Set();st.hadRed=false;}
+    if(k)k.forEach(x=>st.kinds.add(x));
+    if(lvl===was)continue;
+    st.lvl=lvl;st.on=lvl===2;
+    const ks=[...st.kinds].join(' and ');
+    if(lvl===2){
+      st.since=t;st.hadRed=true;run.hit.add(r.id);run.hitA.add(r.id);
+      ons.push(r.n+'. '+(was===1?'Escalated from amber. ':'')+ks+'.');
+      if(mine){$('toast').classList.remove('show');takeover(r,ks);}
+    }else if(was===2){
+      const dur=t-st.since;run.longest=Math.max(run.longest,dur);
+      if(mine){run.mine+=dur;$('take').classList.remove('show');}
+      if(lvl===1){log('w','Amber',r.n+'. Downgraded from red after '+Math.round(dur)+' min.');if(mine){stopSiren();toast(r.n+' is back on amber alert. Stay ready.',true);}}
+      else{st.cleared=t;offs.push(r.n+'. Red alert lasted '+Math.round(dur)+' min.');if(mine){steady();toast('All clear for '+r.n+'. The red alert lasted '+Math.round(dur)+' simulated minutes.');}}
+    }else if(lvl===1){
+      run.hitA.add(r.id);log('w','Amber',r.n+'. '+ks+' approaching.');
+      if(mine){pips();toast('Amber alert for '+r.n+'. '+ks+' approaching. Be ready to take shelter.',true);}
+    }else{
+      st.cleared=t;
+      if(st.hadRed){offs.push(r.n+'.');if(mine){steady();toast('All clear for '+r.n+'.');}}
+      else{log('c','All clear',r.n+'. Amber alert ended, the threat did not reach the area.');if(mine)toast('Amber alert over for '+r.n+'. The threat did not reach your area.');}
     }
   }
-  if(ons.length>=30)log('a','Alert','All '+ons.length+' areas. Ballistic missile.');else ons.forEach(x=>log('a','Alert',x));
+  if(ons.length>=30)log('a','Red','All '+ons.length+' areas. Ballistic missile.');else ons.forEach(x=>log('a','Red',x));
   if(offs.length>=30)log('c','All clear','All '+offs.length+' areas.');else offs.forEach(x=>log('c','All clear',x));
   paint();
-  if(t>run.end&&!REG.some(r=>run.st[r.id].on))finish();
+  if(t>run.end&&!REG.some(r=>run.st[r.id].lvl>0))finish();
 }
 function frame(ts){
   if(!run||run.over)return;
